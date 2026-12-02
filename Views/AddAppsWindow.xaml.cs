@@ -22,6 +22,8 @@ namespace KageDock.Views
         private readonly AddAppsSession _session;
         private bool _isRefreshingDestination;
         private int _visibleAppCount;
+        private List<AppShortcut>? _renderedApps;
+        private readonly KageLoadingEyesController _loadingEyesController;
 
         private sealed class AppTileItem : INotifyPropertyChanged
         {
@@ -80,14 +82,24 @@ namespace KageDock.Views
         {
             InitializeComponent();
 
+                _session = session;
+
+                _loadingEyesController = new KageLoadingEyesController(
+                    LoadingEyeLeft,
+                    LoadingEyeRight,
+                    LoadingEyeLeftClosed,
+                    LoadingEyeRightClosed,
+                    LoadingEyesContainer);
+
             _session = session;
 
             Unloaded += (_, _) =>
             {
+                _loadingEyesController.Stop();
+
                 _appsScrollController?.Dispose();
                 _appsScrollController = null;
             };
-
             RefreshDestinationSections();
 
             UpdateAddSelectedButton();
@@ -143,6 +155,8 @@ namespace KageDock.Views
             RenderApps();
 
             SelectionCount.Text = $"{_session.SelectedCount} selected";
+
+            UpdateAddSelectedButton();
         }
 
 
@@ -172,8 +186,27 @@ namespace KageDock.Views
 
         private async Task LoadAppsAsync()
         {
-            LoadingText.Text = "Finding your apps…";
+            // Discovery already finished: skip loading UI and unnecessary work.
+            if (_session.IsDiscoveryComplete)
+            {
+                LoadingPanel.Visibility = Visibility.Collapsed;
+
+                RenderApps();
+
+                SelectionCount.Text = _session.SelectedCount > 0
+                    ? $"{_session.SelectedCount} selected"
+                    : $"{_session.DiscoveredApps.Count} apps found";
+
+                UpdateAddSelectedButton();
+                return;
+            }
+            LoadingPanel.Visibility = Visibility.Visible;
+            LoadingEyesContainer.Visibility = Visibility.Visible;
+
+            LoadingText.Text = "I'll see what apps I can find…";
             LoadingText.Visibility = Visibility.Visible;
+
+            _loadingEyesController.Start();
 
             try
             {
@@ -190,18 +223,26 @@ namespace KageDock.Views
 
                 UpdateAddSelectedButton();
 
-                LoadingText.Visibility = Visibility.Collapsed;
+                _loadingEyesController.Stop();
+
+                LoadingPanel.Visibility = Visibility.Collapsed;
             }
             catch (Exception ex)
             {
                 if (!IsLoaded)
                     return;
 
+                _loadingEyesController.Stop();
+
                 System.Diagnostics.Debug.WriteLine(
                     $"Add Apps discovery failed: {ex}");
 
+                LoadingEyesContainer.Visibility = Visibility.Collapsed;
+
                 LoadingText.Text = "Couldn't load your apps.";
                 LoadingText.Visibility = Visibility.Visible;
+
+                LoadingPanel.Visibility = Visibility.Visible;
             }
         }
 
@@ -223,32 +264,133 @@ namespace KageDock.Views
                         filter, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-                var rows = new List<List<AppTileItem?>>();
-
-                for (int i = 0; i < visible.Count; i += 6)
-                {
-                    var row = new List<AppTileItem?>(6);
-
-                    for (int j = i; j < Math.Min(i + 6, visible.Count); j++)
-                    {
-                        var app = visible[j];
-
-                        row.Add(new AppTileItem(
-                            app,
-                            _session.IsSelected(app.TargetPath)));
-                    }
-
-                    // Fill unused cells in the final row.
-                    while (row.Count < 6)
-                        row.Add(null);
-
-                    rows.Add(row);
-                }
             _visibleAppCount = visible.Count;
+
+            // Same apps in the same order: preserve existing tiles and scroll position.
+            if (_renderedApps != null &&
+                _renderedApps.Count == visible.Count)
+            {
+                bool unchanged = true;
+
+                for (int i = 0; i < visible.Count; i++)
+                {
+                    if (!ReferenceEquals(_renderedApps[i], visible[i]))
+                    {
+                        unchanged = false;
+                        break;
+                    }
+                }
+
+                if (unchanged)
+                    return;
+            }
+
+            _renderedApps = visible;
+
+            var rows = new List<List<AppTileItem?>>();
+
+            for (int i = 0; i < visible.Count; i += 6)
+            {
+                var row = new List<AppTileItem?>(6);
+
+                for (int j = i; j < Math.Min(i + 6, visible.Count); j++)
+                {
+                    var app = visible[j];
+
+                    row.Add(new AppTileItem(
+                        app,
+                        _session.IsSelected(app.TargetPath)));
+                }
+
+                // Fill unused cells in the final row.
+                while (row.Count < 6)
+                    row.Add(null);
+
+                rows.Add(row);
+            }
 
             AppsItems.ItemsSource = rows;
         }
+        private static ScaleTransform GetTileScaleTransform(Border tile)
+        {
+            if (tile.RenderTransform is ScaleTransform scale &&
+                !scale.IsFrozen)
+            {
+                return scale;
+            }
 
+            scale = new ScaleTransform(1, 1);
+            tile.RenderTransform = scale;
+
+            return scale;
+        }
+        private void AppTile_PreviewMouseLeftButtonDown(
+            object sender,
+            System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (sender is not Border tile)
+                return;
+
+            ScaleTransform scale = GetTileScaleTransform(tile);
+
+            var animation = new DoubleAnimation
+            {
+                To = 0.96,
+                Duration = TimeSpan.FromMilliseconds(85),
+                EasingFunction = new QuadraticEase
+                {
+                    EasingMode = EasingMode.EaseOut
+                }
+            };
+
+            scale.BeginAnimation(
+                ScaleTransform.ScaleXProperty,
+                animation);
+
+            scale.BeginAnimation(
+                ScaleTransform.ScaleYProperty,
+                animation);
+        }
+
+        private void AppTile_PreviewMouseLeftButtonUp(
+            object sender,
+            System.Windows.Input.MouseButtonEventArgs e)
+        {
+            AnimateTileRelease(sender);
+        }
+
+        private void AppTile_MouseLeave(
+            object sender,
+            System.Windows.Input.MouseEventArgs e)
+        {
+            AnimateTileRelease(sender);
+        }
+
+        private void AnimateTileRelease(object sender)
+        {
+            if (sender is not Border tile)
+                return;
+
+            ScaleTransform scale = GetTileScaleTransform(tile);
+
+            var animation = new DoubleAnimation
+            {
+                To = 1.0,
+                Duration = TimeSpan.FromMilliseconds(120),
+                EasingFunction = new QuadraticEase
+                {
+                    EasingMode = EasingMode.EaseOut
+                }
+            };
+
+            scale.BeginAnimation(
+                ScaleTransform.ScaleXProperty,
+                animation);
+
+            scale.BeginAnimation(
+                ScaleTransform.ScaleYProperty,
+                animation);
+        }
         private void AppTile_MouseLeftButtonUp(
             object sender,
             System.Windows.Input.MouseButtonEventArgs e)
@@ -274,6 +416,9 @@ namespace KageDock.Views
             // Keep discovered apps cached, but clear their selection.
             _session.ClearSelection();
             SelectedApps.Clear();
+
+            // Selection was cleared, so existing tiles must be recreated.
+            _renderedApps = null;
 
             // Re-render using the updated existing shortcuts.
             RenderApps();
@@ -465,7 +610,7 @@ namespace KageDock.Views
                     AddedIndicator.Visibility = Visibility.Collapsed;
                 };
 
-                AddedIndicator.BeginAnimation(
+                    AddedIndicator.BeginAnimation(
                     UIElement.OpacityProperty,
                     fadeOut,
                     HandoffBehavior.SnapshotAndReplace);

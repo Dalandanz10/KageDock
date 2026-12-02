@@ -21,6 +21,9 @@ namespace KageDock.Views
 
             _expanded = true;
 
+            // Prepare the content before the shell starts expanding.
+            _dockContentAnimationController?.PrepareDockContentEntrance();
+
             ExpandedDockContent.Visibility = Visibility.Visible;
             KageStrip.Visibility = Visibility.Collapsed;
 
@@ -41,6 +44,9 @@ namespace KageDock.Views
 
             _expanded = false;
 
+            // Animate content independently of the shell.
+            _dockContentAnimationController?.HideDockContent();
+
             AnimateDockReveal(false);
         }
 
@@ -48,21 +54,23 @@ namespace KageDock.Views
 
             private void AnimateDockReveal(bool opening)
             {
-                const double collapsedWidth = 100;
-                const double collapsedHeight = 28;
+                const double collapsedHeight = SilhouetteCollapsedHeight;
 
                 var openingView = _pendingMorphView ?? _currentView ?? DockView.MyApps;
                 var openSize = GetDockViewSize(openingView);
 
+                if (opening)
+                    ApplyDockContentSize(openSize.Width, openSize.Height);
+
                 double fullWidth = opening ? openSize.Width : MaxDockWidth;
                 double fullHeight = opening ? openSize.Height : _maxDockHeight;
 
-                if (fullWidth <= collapsedWidth || fullHeight <= collapsedHeight)
+                if (fullWidth <= CollapsedDockWidth || fullHeight <= collapsedHeight)
                     return;
 
                 double startWidth = Math.Clamp(
                     DockRevealHost.ActualWidth > 0 ? DockRevealHost.ActualWidth : DockRevealHost.Width,
-                    collapsedWidth, fullWidth);
+                    CollapsedDockWidth, fullWidth);
 
                 double startHeight = Math.Clamp(
                     DockRevealHost.ActualHeight > 0 ? DockRevealHost.ActualHeight : DockRevealHost.Height,
@@ -73,13 +81,11 @@ namespace KageDock.Views
                 Rect startRect = oldClip?.Rect ?? new Rect(0, 0, startWidth, startHeight);
                 startRect = new Rect(
                     0, 0,
-                    Math.Clamp(startRect.Width, collapsedWidth, fullWidth),
+                    Math.Clamp(startRect.Width, CollapsedDockWidth, fullWidth),
                     Math.Clamp(startRect.Height, collapsedHeight, fullHeight));
 
                 DockRevealHost.BeginAnimation(FrameworkElement.WidthProperty, null);
-                DockPanel.BeginAnimation(FrameworkElement.WidthProperty, null);
                 DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, null);
-                DockPanel.BeginAnimation(FrameworkElement.HeightProperty, null);
 
                 if (oldClip != null)
                     oldClip.BeginAnimation(RectangleGeometry.RectProperty, null);
@@ -91,7 +97,7 @@ namespace KageDock.Views
                 DockRevealHost.Clip = clip;
                 DockRevealHost.ClipToBounds = true;
 
-                double targetWidth = opening ? fullWidth : collapsedWidth;
+                double targetWidth = opening ? fullWidth : CollapsedDockWidth;
                 double targetHeight = opening ? fullHeight : collapsedHeight;
 
                 var duration = TimeSpan.FromSeconds(opening ? 0.42 : 0.30);
@@ -114,13 +120,6 @@ namespace KageDock.Views
                     ExpandedDockContent.IsHitTestVisible = true;
                     KageStrip.Visibility = Visibility.Collapsed;
 
-                    // Hide the active content before the dock expands.
-                if (AddAppsContent.Visibility == Visibility.Visible)
-                {
-                    AddAppsContent.BeginAnimation(UIElement.OpacityProperty, null);
-                    AddAppsContent.Opacity = 0;
-                }
-
                     Dispatcher.BeginInvoke(
                         DispatcherPriority.Loaded,
                         new Action(async () =>
@@ -132,7 +131,7 @@ namespace KageDock.Views
                                 !_isDockOpening)
                                 return;
 
-                            _dockContentAnimationController?.RevealMyAppsContent();
+                            _dockContentAnimationController?.RevealDockContent();
                         }));
                 }
 
@@ -140,7 +139,6 @@ namespace KageDock.Views
                 AnimationTimeline widthAnimation;
                 AnimationTimeline heightAnimation;
                 AnimationTimeline clipAnimation;
-                DoubleAnimationUsingKeyFrames? panelWidthAnimation = null;
 
                 if (opening)
                 {
@@ -156,23 +154,6 @@ namespace KageDock.Views
 
                     double overshootWidth = Math.Min(targetWidth * 1.035, fullWidth * 1.035);
                     double overshootHeight = Math.Min(targetHeight * 1.025, fullHeight * 1.025);
-
-                    panelWidthAnimation = new DoubleAnimationUsingKeyFrames
-                    {
-                        Duration = duration,
-                        FillBehavior = FillBehavior.Stop
-                    };
-
-                    panelWidthAnimation.KeyFrames.Add(
-                        new EasingDoubleKeyFrame(targetWidth, KeyTime.FromPercent(0)));
-
-                    panelWidthAnimation.KeyFrames.Add(
-                        new EasingDoubleKeyFrame(
-                            overshootWidth, KeyTime.FromPercent(0.82), overshootEase));
-
-                    panelWidthAnimation.KeyFrames.Add(
-                        new EasingDoubleKeyFrame(
-                            targetWidth, KeyTime.FromPercent(1.0), settleEase));
 
                     var widthFrames = new DoubleAnimationUsingKeyFrames
                     {
@@ -268,12 +249,11 @@ namespace KageDock.Views
 
                     DockRevealHost.BeginAnimation(FrameworkElement.WidthProperty, null);
                     DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, null);
-                    DockPanel.BeginAnimation(FrameworkElement.WidthProperty, null);
-                    DockPanel.BeginAnimation(FrameworkElement.HeightProperty, null);
                     clip.BeginAnimation(RectangleGeometry.RectProperty, null);
 
                     DockRevealHost.Width = targetWidth;
                     DockRevealHost.Height = targetHeight;
+
                     clip.Rect = new Rect(0, 0, targetWidth, targetHeight);
 
                     bool hasPendingMorph = _pendingMorphView.HasValue;
@@ -339,14 +319,11 @@ namespace KageDock.Views
                 };
 
 
-                DockRevealHost.BeginAnimation(FrameworkElement.WidthProperty, widthAnimation);
+                DockRevealHost.BeginAnimation(
+                    FrameworkElement.WidthProperty, widthAnimation);
 
-                DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, heightAnimation);
-
-                if (opening)
-                    DockPanel.BeginAnimation(FrameworkElement.HeightProperty, heightAnimation.Clone());
-
-                clip.BeginAnimation(RectangleGeometry.RectProperty, clipAnimation);
+                DockRevealHost.BeginAnimation(
+                    FrameworkElement.HeightProperty, heightAnimation);
             }
 
             private void CancelCollapseTimer()
@@ -511,6 +488,8 @@ namespace KageDock.Views
             if (targetWidth <= 0 || targetHeight <= 0)
                 return;
 
+            ApplyDockContentSize(targetWidth, targetHeight);
+
             // Ensure the active morph has a completion task.
             // Reuse an existing task if an opening animation is handing
             // control over to a pending morph.
@@ -541,11 +520,9 @@ namespace KageDock.Views
 
             DockRevealHost.BeginAnimation(FrameworkElement.WidthProperty, null);
             DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, null);
-            DockPanel.BeginAnimation(FrameworkElement.WidthProperty, null);
-            DockPanel.BeginAnimation(FrameworkElement.HeightProperty, null);
             clip.BeginAnimation(RectangleGeometry.RectProperty, null);
 
-            ApplyDockViewSize(startWidth, startHeight);
+            ApplyDockShellSize(startWidth, startHeight);
 
             var duration = TimeSpan.FromMilliseconds(340);
             var settleEase = new CubicEase
@@ -630,6 +607,8 @@ namespace KageDock.Views
 
             widthFrames.Completed += (_, _) =>
             {
+                System.Diagnostics.Debug.WriteLine(
+    $"[Morph] Completed: {view}");
                 if (animationVersion != _dockAnimationVersion ||
                     !_expanded ||
                     _targetView != view)
@@ -641,16 +620,11 @@ namespace KageDock.Views
                 DockRevealHost.BeginAnimation(
                     FrameworkElement.HeightProperty, null);
 
-                DockPanel.BeginAnimation(
-                    FrameworkElement.WidthProperty, null);
-
-                DockPanel.BeginAnimation(
-                    FrameworkElement.HeightProperty, null);
 
                 clip.BeginAnimation(
                     RectangleGeometry.RectProperty, null);
 
-                ApplyDockViewSize(targetWidth, targetHeight);
+                ApplyDockShellSize(targetWidth, targetHeight);
 
                 _currentView = view;
 
@@ -677,31 +651,32 @@ namespace KageDock.Views
                             ScheduleCollapse();
                     }));
             };
-
-            DockRevealHost.BeginAnimation(
+            System.Diagnostics.Debug.WriteLine(
+                $"[Morph] View: {view} | " +
+                $"Start: {startWidth:F1}x{startHeight:F1} | " +
+                $"Target: {targetWidth:F1}x{targetHeight:F1}");
+                        DockRevealHost.BeginAnimation(
                 FrameworkElement.WidthProperty, widthFrames);
-
-            DockPanel.BeginAnimation(
-                FrameworkElement.WidthProperty, widthFrames.Clone());
 
             DockRevealHost.BeginAnimation(
                 FrameworkElement.HeightProperty, heightFrames);
-
-            DockPanel.BeginAnimation(
-                FrameworkElement.HeightProperty, heightFrames.Clone());
 
             clip.BeginAnimation(
                 RectangleGeometry.RectProperty, clipFrames);
         }
 
+        private void ApplyDockContentSize(double outerWidth, double outerHeight)
+        {
+            double contentWidth = outerWidth - (SilhouetteExpandedShoulder * 2);
 
-        private void ApplyDockViewSize(double width, double height)
+            ExpandedDockContent.Width = contentWidth;
+            ExpandedDockContent.Height = outerHeight;
+        }
+
+        private void ApplyDockShellSize(double width, double height)
         {
             DockRevealHost.Width = width;
             DockRevealHost.Height = height;
-
-            DockPanel.Width = width;
-            DockPanel.Height = height;
 
             if (DockRevealHost.Clip is not RectangleGeometry clip)
             {
@@ -713,29 +688,31 @@ namespace KageDock.Views
             DockRevealHost.ClipToBounds = true;
         }
 
-
         private (double Width, double Height) GetDockViewSize(DockView view)
         {
-            double maxWidth = 820;
+            // Body widths are unchanged. The host (outer silhouette) is wider by
+            // one shoulder on each side, and the content insets itself to match.
+            double maxBodyWidth = 820;
             double maxHeight = _maxDockHeight;
+            double shoulders = SilhouetteExpandedShoulder * 2;
 
             return view switch
             {
-                DockView.MyApps => (maxWidth, maxHeight),
+                DockView.MyApps => (maxBodyWidth + shoulders, maxHeight),
 
                 DockView.Music => (
-                    maxWidth * 0.90,
+                    maxBodyWidth * 0.90 + shoulders,
                     maxHeight * 0.45),
 
                 DockView.Timer => (
-                    maxWidth * 0.75,
+                    maxBodyWidth * 0.75 + shoulders,
                     maxHeight * 0.80),
 
                 DockView.AddApps => (
-                    maxWidth * 0.85,
+                    maxBodyWidth * 0.85 + shoulders,
                     maxHeight * 0.90),
 
-                _ => (maxWidth, maxHeight)
+                _ => (maxBodyWidth + shoulders, maxHeight)
             };
         }
     }

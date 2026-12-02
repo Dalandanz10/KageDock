@@ -50,8 +50,8 @@ namespace KageDock.Controllers
 
             var visual = new SvgViewbox
             {
-                Width = 12,
-                Height = 12,
+                Width = 9,
+                Height = 9,
                 Source = new Uri(
                     $"pack://siteoforigin:,,,/Assets/Kage/Expressions/{fileName}",
                     UriKind.Absolute),

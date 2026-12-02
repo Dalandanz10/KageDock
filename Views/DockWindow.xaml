@@ -248,317 +248,361 @@
         <Canvas>
             <views:KageSpeechBubble
                     x:Name="KageBubble"
-                    Canvas.Left="94"
-                    Canvas.Top="-8"/>
+                    Canvas.Left="104"
+                    Canvas.Top="3"/>
         </Canvas>
     </Grid>
-        <!-- Host clips the dock to the animated visible height -->
-        <Grid x:Name="DockRevealHost"
-              Width="820"
-              Height="28"
-              HorizontalAlignment="Center"
-              VerticalAlignment="Top"
-              ClipToBounds="True"
-              Panel.ZIndex="1">
-
-        <!-- Expanded dock surface: follows DockRevealHost size, never hit-testable -->
-        <Grid x:Name="DockSurface"
+       <!-- Animated dock shell -->
+        <Grid x:Name="DockShellLayer"
             IsHitTestVisible="False"
-            Visibility="{Binding Visibility, ElementName=ExpandedDockContent}">
+            Panel.ZIndex="1">
 
-            <Border x:Name="DockFill"
-                    Background="#7012161C"
-                    CornerRadius="0,0,18,18"/>
+            <!-- Collapsed strip silhouette -->
+            <Path x:Name="StripFill"
+                Fill="#FF000000"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="False"
+                UseLayoutRounding="False"
+                Visibility="{Binding Visibility, ElementName=KageStrip}"/>
 
-            <Border x:Name="GlassSurface"
-                    Background="{StaticResource GlassBodyTintBrush}"
-                    BorderBrush="{StaticResource GlassRimBrush}"
-                    BorderThickness="1,0,1,1"
-                    CornerRadius="0,0,18,18"
-                    SnapsToDevicePixels="True"/>
+            <!-- Expanded dock silhouette -->
+            <Grid x:Name="DockSurface"
+                IsHitTestVisible="False"
+                Visibility="{Binding Visibility, ElementName=ExpandedDockContent}">
+
+                <Path x:Name="DockFill"
+                    Fill="#7012161C"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    IsHitTestVisible="False"
+                    SnapsToDevicePixels="False"
+                    UseLayoutRounding="False"/>
+
+                <Grid x:Name="GlassSurface"
+                    IsHitTestVisible="False">
+
+                    <Path x:Name="GlassTint"
+                        Fill="{StaticResource GlassBodyTintBrush}"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        IsHitTestVisible="False"
+                        SnapsToDevicePixels="False"
+                        UseLayoutRounding="False"/>
+
+                    <Path x:Name="GlassRim"
+                        Stroke="{StaticResource GlassRimBrush}"
+                        StrokeThickness="1"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        IsHitTestVisible="False"
+                        SnapsToDevicePixels="False"
+                        UseLayoutRounding="False"/>
+                </Grid>
+            </Grid>
         </Grid>
 
-        <Border x:Name="DockPanel"
-                Width="820"
-                Height="400"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Background="Transparent"
-                BorderBrush="Transparent"
-                BorderThickness="0"
-                CornerRadius="0,0,18,18"
-                ClipToBounds="False"
-                MouseLeave="DockPanel_MouseLeave">
+        <!-- Content occupies the stable root coordinate space -->
+        <Grid x:Name="DockContentLayer"
+              Panel.ZIndex="2">
 
-            <Grid ClipToBounds="False">
+                <Border x:Name="DockPanel"
+                        Width="820"
+                        Height="400"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="0,0,18,18"
+                        ClipToBounds="False"
+                        MouseLeave="DockPanel_MouseLeave">
 
+                    <Grid ClipToBounds="False">
 
-                    <!-- Expanded launcher content -->
-                    <Grid x:Name="ExpandedDockContent"
-                            Visibility="Collapsed"
-                            IsHitTestVisible="False"
-                            RenderTransformOrigin="0.5,0.5">
+                        <!-- Expanded launcher content -->
+                        <Grid x:Name="ExpandedDockContent"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Top"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False"
+                                RenderTransformOrigin="0.5,0.5">
+
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="ContentSlideTransform"
                                                     X="0"
                                                     Y="0"/>
                             </Grid.RenderTransform>
 
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
+                            <!-- Header -->
+                            <Grid Grid.Row="0"
+                                Margin="18,10,12,8">
 
-                    <!-- Header -->
-                    <Grid Grid.Row="0"
-                        Margin="18,10,12,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
 
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="TitleText"
+                                        Grid.Column="0"
+                                        Text="Apps"
+                                        Foreground="#F0F1F3"
+                                        Style="{StaticResource HeadingTextStyle}"
+                                        VerticalAlignment="Center"/>
 
-                        <TextBlock x:Name="TitleText"
-                                Grid.Column="0"
-                                Text="Apps"
-                                Foreground="#F0F1F3"
-                                Style="{StaticResource HeadingTextStyle}"
-                                VerticalAlignment="Center"/>
-
-                        <!-- Center navigation: icons only -->
-                        <Grid x:Name="HeaderNavigation"
-                            Grid.Column="1"
-                            Width="132"
-                            Height="38"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            ClipToBounds="False">
-
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="44"/>
-                                <ColumnDefinition Width="44"/>
-                                <ColumnDefinition Width="44"/>
-                            </Grid.ColumnDefinitions>
-
-                            <!-- Single sliding active indicator -->
-                            <Border x:Name="NavActiveIndicator"
-                                    Grid.Column="0"
-                                    Width="36"
-                                    Height="32"
+                                <!-- Center navigation -->
+                                <Grid x:Name="HeaderNavigation"
+                                    Grid.Column="1"
+                                    Width="132"
+                                    Height="38"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
-                                    Background="#24FFFFFF"
-                                    BorderBrush="#45FFFFFF"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    IsHitTestVisible="False">
-                                <Border.RenderTransform>
-                                    <TranslateTransform x:Name="NavIndicatorTransform"
-                                                        X="0"/>
-                                </Border.RenderTransform>
-                            </Border>
+                                    ClipToBounds="False">
 
-                            <!-- Apps -->
-                            <Button x:Name="SectionsButton"
-                                    Grid.Column="0"
-                                    Style="{StaticResource NavIconButtonStyle}"
-                                    Width="44"
-                                    Height="38"
-                                    Padding="0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    ToolTip="Apps"
-                                    Click="SectionsButton_Click">
-                                <svg:SvgViewbox Width="18"
-                                                Height="18"
-                                                Source="pack://siteoforigin:,,,/Assets/Icons/squares-four.svg"
-                                                IsHitTestVisible="False"/>
-                            </Button>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
 
-                            <!-- Music -->
-                            <Button x:Name="MusicButton"
-                                    Grid.Column="1"
-                                    Style="{StaticResource NavIconButtonStyle}"
-                                    Width="44"
-                                    Height="38"
-                                    Padding="0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    ToolTip="Music"
-                                    Click="MusicButton_Click">
-                                <svg:SvgViewbox Width="18"
-                                                Height="18"
-                                                Source="pack://siteoforigin:,,,/Assets/Icons/music-notes.svg"
-                                                IsHitTestVisible="False"/>
-                            </Button>
+                                    <!-- Sliding active indicator -->
+                                    <Border x:Name="NavActiveIndicator"
+                                            Grid.Column="0"
+                                            Width="36"
+                                            Height="32"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Background="#24FFFFFF"
+                                            BorderBrush="#45FFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            IsHitTestVisible="False">
 
-                            <!-- Timer -->
-                            <Button x:Name="TimerButton"
-                                    Grid.Column="2"
-                                    Style="{StaticResource NavIconButtonStyle}"
-                                    Width="44"
-                                    Height="38"
-                                    Padding="0"
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="NavIndicatorTransform"
+                                                                X="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+
+                                    <!-- Apps -->
+                                    <Button x:Name="SectionsButton"
+                                            Grid.Column="0"
+                                            Style="{StaticResource NavIconButtonStyle}"
+                                            Width="44"
+                                            Height="38"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            ToolTip="Apps"
+                                            Click="SectionsButton_Click">
+
+                                        <svg:SvgViewbox Width="18"
+                                                        Height="18"
+                                                        Source="pack://siteoforigin:,,,/Assets/Icons/squares-four.svg"
+                                                        IsHitTestVisible="False"/>
+                                    </Button>
+
+                                    <!-- Music -->
+                                    <Button x:Name="MusicButton"
+                                            Grid.Column="1"
+                                            Style="{StaticResource NavIconButtonStyle}"
+                                            Width="44"
+                                            Height="38"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            ToolTip="Music"
+                                            Click="MusicButton_Click">
+
+                                        <svg:SvgViewbox Width="18"
+                                                        Height="18"
+                                                        Source="pack://siteoforigin:,,,/Assets/Icons/music-notes.svg"
+                                                        IsHitTestVisible="False"/>
+                                    </Button>
+
+                                    <!-- Timer -->
+                                    <Button x:Name="TimerButton"
+                                            Grid.Column="2"
+                                            Style="{StaticResource NavIconButtonStyle}"
+                                            Width="44"
+                                            Height="38"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            ToolTip="Timer"
+                                            Click="TimerButton_Click">
+
+                                        <svg:SvgViewbox Width="18"
+                                                        Height="18"
+                                                        Source="pack://siteoforigin:,,,/Assets/Icons/timer.svg"
+                                                        IsHitTestVisible="False"/>
+                                    </Button>
+                                </Grid>
+
+                                <!-- Right-side utility buttons -->
+                                <StackPanel Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center">
+
+                                    <Button x:Name="AddAppsHeaderButton"
+                                            Style="{StaticResource HeaderIconButtonStyle}"
+                                            Margin="3,0,3,0"
+                                            Click="AddAppsButton_Click"
+                                            ToolTip="Add Apps">
+
+                                        <svg:SvgViewbox Width="18"
+                                                        Height="18"
+                                                        Source="pack://siteoforigin:,,,/Assets/Icons/plus.svg"
+                                                        IsHitTestVisible="False"/>
+                                    </Button>
+
+                                    <Button x:Name="SettingsButton"
+                                            Style="{StaticResource HeaderIconButtonStyle}"
+                                            Click="SettingsButton_Click"
+                                            ToolTip="Settings">
+
+                                        <svg:SvgViewbox Width="18"
+                                                        Height="18"
+                                                        Source="pack://siteoforigin:,,,/Assets/Icons/gear-six.svg"
+                                                        IsHitTestVisible="False"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Header divider -->
+                            <Border Grid.Row="0"
+                                    Height="1"
+                                    Background="#26FFFFFF"
+                                    VerticalAlignment="Bottom"
+                                    Margin="40,0"/>
+
+                            <!-- Main content host -->
+                            <Grid x:Name="ContentHost"
+                                Grid.Row="1">
+
+                                <!-- Add Apps view host -->
+                                <Grid x:Name="AddAppsContent"
+                                    Margin="12,6,12,6"
                                     Background="Transparent"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    ToolTip="Timer"
-                                    Click="TimerButton_Click">
-                                <svg:SvgViewbox Width="18"
-                                                Height="18"
-                                                Source="pack://siteoforigin:,,,/Assets/Icons/timer.svg"
-                                                IsHitTestVisible="False"/>
-                            </Button>
+                                    Visibility="Collapsed"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"
+                                    Panel.ZIndex="30"/>
+                            </Grid>
                         </Grid>
 
-                        <!-- Right-side utility buttons: unchanged -->
-                        <StackPanel Grid.Column="2"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center">
-
-                            <Button x:Name="AddAppsHeaderButton"
-                                    Style="{StaticResource HeaderIconButtonStyle}"
-                                    Margin="3,0,3,0"
-                                    Click="AddAppsButton_Click"
-                                    ToolTip="Add Apps">
-                                <svg:SvgViewbox Width="18"
-                                                Height="18"
-                                                Source="pack://siteoforigin:,,,/Assets/Icons/plus.svg"
-                                                IsHitTestVisible="False"/>
-                            </Button>
-
-                            <Button x:Name="SettingsButton"
-                                    Style="{StaticResource HeaderIconButtonStyle}"
-                                    Click="SettingsButton_Click"
-                                    ToolTip="Settings">
-                                <svg:SvgViewbox Width="18"
-                                                Height="18"
-                                                Source="pack://siteoforigin:,,,/Assets/Icons/gear-six.svg"
-                                                IsHitTestVisible="False"/>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Header divider -->
-                        <Border Grid.Row="0"
-                                Height="1"
-                                Background="#26FFFFFF"
-                                VerticalAlignment="Bottom"
-                                Margin="40,0"/>
-
-
-                        <Grid x:Name="ContentHost" Grid.Row="1">
-
-                    <!-- Add Apps view host -->
-                    <Grid x:Name="AddAppsContent"
-                        Margin="12,6,12,6"
-                        Background="Transparent"
-                        Visibility="Collapsed"
-                        Opacity="0"
-                        IsHitTestVisible="False"
-                        Panel.ZIndex="30"/>
-
-                     </Grid>
-                 </Grid>
-
-                    <!-- Kage strip -->
-                    <Border x:Name="KageStrip"
-                            Width="100"
-                            Height="30"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Top"
-                            Background="#FF000000"
-                            BorderBrush="Transparent"
-                            BorderThickness="0"
-                            CornerRadius="0,0,8,8"
-                            Visibility="Visible"
-                            IsHitTestVisible="False">
-
-
-                        <Grid ClipToBounds="True">
-
-
-                            <views:KazeSunlitBreezeEffect
-                                 x:Name="KazeSunlitBreeze"/>
-
-                                <!-- Kage eyes -->
-                        <Canvas x:Name="KageEyesCanvas"
-                                UseLayoutRounding="False"
-                                SnapsToDevicePixels="False"
-                                IsHitTestVisible="False"
-                                ClipToBounds="True"
-                                RenderTransformOrigin="0.5,0.5">
-
-                            <Canvas.RenderTransform>
-                                <TranslateTransform x:Name="KageHeadShake"/>
-                            </Canvas.RenderTransform>
-
-                            <!-- Open eyes -->
-                            <svg:SvgViewbox
-                                x:Name="KageEyeLeft"
-                                Width="24"
-                                Height="13"
-                                Canvas.Left="22"
-                                Canvas.Top="8.5"
-                                Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeLeft.svg"
-                                IsHitTestVisible="False"/>
-
-                            <svg:SvgViewbox
-                                x:Name="KageEyeRight"
-                                Width="24"
-                                Height="13"
-                                Canvas.Left="54"
-                                Canvas.Top="8.5"
-                                Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeRight.svg"
-                                IsHitTestVisible="False"/>
-
-                            <!-- Closed eyes -->
-                            <svg:SvgViewbox
-                                x:Name="KageEyeLeftClosed"
-                                Width="24"
-                                Height="13"
-                                Canvas.Left="22"
-                                Canvas.Top="8.5"
-                                Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeLeftClosed.svg"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-
-                            <svg:SvgViewbox
-                                x:Name="KageEyeRightClosed"
-                                Width="24"
-                                Height="13"
-                                Canvas.Left="54"
-                                Canvas.Top="8.5"
-                                Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeRightClosed.svg"
-                                Opacity="0"
-                                IsHitTestVisible="False"/>
-                                                </Canvas>
-
-                        <views:KageEmberEffect x:Name="KageEmbers"/>
-
-                        <views:KageYozakuraEffect x:Name="KageYozakura"/>
-
-                        <views:KageCrimsonEffect x:Name="KageCrimson"/>
-
-                        <!-- Kage expression effects -->
-                        <Canvas x:Name="KageEffectCanvas"
+                        <!-- Kage strip -->
+                        <Border x:Name="KageStrip"
                                 Width="100"
                                 Height="30"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Center"
                                 VerticalAlignment="Top"
-                                IsHitTestVisible="False"
-                                ClipToBounds="False"/>
-                      </Grid>
-                    </Border>
+                                BorderBrush="Transparent"
+                                BorderThickness="0"
+                                Visibility="Visible"
+                                IsHitTestVisible="False">
 
-                </Grid>
-            </Border>
-        </Grid>
+                            <Grid ClipToBounds="True">
+
+                                <views:KazeSunlitBreezeEffect
+                                    x:Name="KazeSunlitBreeze"/>
+
+                                <!-- Kage eyes -->
+                                <Canvas x:Name="KageEyesCanvas"
+                                        UseLayoutRounding="False"
+                                        SnapsToDevicePixels="False"
+                                        IsHitTestVisible="False"
+                                        ClipToBounds="True"
+                                        RenderTransformOrigin="0.5,0.5">
+
+                                    <Canvas.RenderTransform>
+                                        <TranslateTransform x:Name="KageHeadShake"/>
+                                    </Canvas.RenderTransform>
+
+                                    <!-- Open eyes -->
+                                    <svg:SvgViewbox
+                                        x:Name="KageEyeLeft"
+                                        Width="24"
+                                        Height="13"
+                                        Canvas.Left="22"
+                                        Canvas.Top="8.5"
+                                        Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeLeft.svg"
+                                        IsHitTestVisible="False"/>
+
+                                    <svg:SvgViewbox
+                                        x:Name="KageEyeRight"
+                                        Width="24"
+                                        Height="13"
+                                        Canvas.Left="54"
+                                        Canvas.Top="8.5"
+                                        Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeRight.svg"
+                                        IsHitTestVisible="False"/>
+
+                                    <!-- Closed eyes -->
+                                    <svg:SvgViewbox
+                                        x:Name="KageEyeLeftClosed"
+                                        Width="24"
+                                        Height="13"
+                                        Canvas.Left="22"
+                                        Canvas.Top="8.5"
+                                        Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeLeftClosed.svg"
+                                        Opacity="0"
+                                        IsHitTestVisible="False"/>
+
+                                    <svg:SvgViewbox
+                                        x:Name="KageEyeRightClosed"
+                                        Width="24"
+                                        Height="13"
+                                        Canvas.Left="54"
+                                        Canvas.Top="8.5"
+                                        Source="pack://siteoforigin:,,,/Assets/Kage/KageEyeRightClosed.svg"
+                                        Opacity="0"
+                                        IsHitTestVisible="False"/>
+                                </Canvas>
+
+                                <views:KageEmberEffect
+                                    x:Name="KageEmbers"/>
+
+                                <views:KageYozakuraEffect
+                                    x:Name="KageYozakura"/>
+
+                                <views:KageCrimsonEffect
+                                    x:Name="KageCrimson"/>
+
+                                <!-- Kage expression effects -->
+                                <Canvas x:Name="KageEffectCanvas"
+                                        Width="100"
+                                        Height="30"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Top"
+                                        IsHitTestVisible="False"
+                                        ClipToBounds="False"/>
+                            </Grid>
+                        </Border>
+
+                   </Grid>
+                </Border>
+            </Grid>
+
+        <!-- Empty carrier: its dimensions drive the shell animation -->
+        <Grid x:Name="DockRevealHost"
+                Width="110"
+                Height="30"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              ClipToBounds="True"
+              IsHitTestVisible="False"/>
 
         <!-- Stationary, invisible hover target -->
         <Border x:Name="TopHoverTrigger"

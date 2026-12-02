@@ -11,9 +11,9 @@
           ClipToBounds="True">
 
         <Grid x:Name="Body"
-            HorizontalAlignment="Left"
-            MinHeight="30"
-            MaxWidth="300">
+                HorizontalAlignment="Left"
+                MinHeight="24"
+                MaxWidth="280">
 
             <Grid.RenderTransform>
                 <TranslateTransform x:Name="Slide" X="0"/>
@@ -37,13 +37,14 @@
 
             <!-- Left margin is larger because 6 px of the bubble sit under the strip. -->
             <TextBlock x:Name="MessageText"
-                        Margin="12,7,12,7"
-                       VerticalAlignment="Center"
-                       FontFamily="Segoe UI"
-                       FontSize="12"
-                       Foreground="#FFF5F6F8"
-                       TextWrapping="Wrap"
-                       Opacity="0"><Run x:Name="PrimaryRun"/><Run x:Name="SecondaryRun" Foreground="#99FFFFFF"/></TextBlock>
+                        Margin="10,4,10,4"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe UI"
+                        FontSize="11"
+                        Foreground="#FFF5F6F8"
+                        TextWrapping="Wrap"
+                        Opacity="0"><Run x:Name="PrimaryRun"/><Run x:Name="SecondaryRun" Foreground="#99FFFFFF"/>
+           </TextBlock>
         </Grid>
     </Grid>
 </UserControl>

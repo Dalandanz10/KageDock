@@ -10,20 +10,24 @@ namespace KageDock.Views
     {
         private async void SectionsButton_Click(object sender, RoutedEventArgs e)
         {
-            _dockContentAnimationController?.MoveNavIndicator(0);
-
             CancelCollapseTimer();
 
             if (!_expanded)
             {
+                _dockContentAnimationController?.MoveNavIndicator(0);
                 ExpandDock();
                 return;
             }
 
-            var myAppsModule = _contentHost.Activate("myapps");
+            if ((_targetView ?? _currentView ?? DockView.MyApps) == DockView.MyApps)
+                return;
+
+            _dockContentAnimationController?.MoveNavIndicator(0);
 
             await _dockContentAnimationController!.TransitionPageContentAsync(() =>
             {
+                var myAppsModule = _contentHost.Activate("myapps");
+
                 AddAppsContent.Children.Clear();
                 AddAppsContent.Children.Add(myAppsModule.View);
 
@@ -41,20 +45,24 @@ namespace KageDock.Views
 
         private async void TimerButton_Click(object sender, RoutedEventArgs e)
         {
-            _dockContentAnimationController?.MoveNavIndicator(2);
-
             CancelCollapseTimer();
 
             if (!_expanded)
             {
+                _dockContentAnimationController?.MoveNavIndicator(2);
                 ExpandDock();
                 return;
             }
 
-            var timerModule = _contentHost.Activate("timer");
+            if ((_targetView ?? _currentView ?? DockView.MyApps) == DockView.Timer)
+                return;
+
+            _dockContentAnimationController?.MoveNavIndicator(2);
 
             await _dockContentAnimationController!.TransitionPageContentAsync(() =>
             {
+                var timerModule = _contentHost.Activate("timer");
+
                 AddAppsContent.Children.Clear();
                 AddAppsContent.Children.Add(timerModule.View);
 
@@ -69,20 +77,24 @@ namespace KageDock.Views
 
         private async void MusicButton_Click(object sender, RoutedEventArgs e)
         {
-            _dockContentAnimationController?.MoveNavIndicator(1);
-
             CancelCollapseTimer();
 
             if (!_expanded)
             {
+                _dockContentAnimationController?.MoveNavIndicator(1);
                 ExpandDock();
                 return;
             }
 
-            var musicModule = (MusicModule)_contentHost.Activate("music");
+            if ((_targetView ?? _currentView ?? DockView.MyApps) == DockView.Music)
+                return;
+
+            _dockContentAnimationController?.MoveNavIndicator(1);
 
             await _dockContentAnimationController!.TransitionPageContentAsync(() =>
             {
+                var musicModule = (MusicModule)_contentHost.Activate("music");
+
                 AddAppsContent.Children.Clear();
                 AddAppsContent.Children.Add(musicModule.View);
 
@@ -94,122 +106,118 @@ namespace KageDock.Views
                 MorphDockToView(DockView.Music);
             });
         }
-
-
-        private void AddAppsButton_Click(object sender, RoutedEventArgs e)
+        private async void AddAppsButton_Click(object sender, RoutedEventArgs e)
         {
             CancelCollapseTimer();
 
-            // Already displaying Add Apps.
-            if (_addAppsView != null &&
-                AddAppsContent.Children.Contains(_addAppsView))
+            if (_addAppsView != null && AddAppsContent.Children.Contains(_addAppsView))
                 return;
 
-            _dockContentAnimationController?.InvalidatePendingPageTransition();
+            bool wasExpanded = _expanded;
 
-            // Ensure the dock is expanded before showing the picker.
-            if (!_expanded)
+            if (!wasExpanded)
                 ExpandDock();
 
-            _contentHost.DeactivateActive();
+            // Shared action for returning to My Apps.
+            // TransitionPageContentAsync handles the incoming animation.
+            Action restoreMyApps = () =>
+            {
+                AddAppsContent.Children.Clear();
 
-            // Create the window only once.
+                var myAppsModule = _contentHost.Activate("myapps");
+                AddAppsContent.Children.Add(myAppsModule.View);
+
+                AddAppsContent.Visibility = Visibility.Visible;
+                AddAppsContent.IsHitTestVisible = true;
+
+                TitleText.Text = string.IsNullOrWhiteSpace(_config.LauncherTitle)
+                    ? "Apps" : _config.LauncherTitle;
+
+                _dockContentAnimationController?.MoveNavIndicator(0);
+                MorphDockToView(DockView.MyApps);
+            };
+
             if (_addAppsView == null)
             {
                 _addAppsView = new AddAppsWindow(_addAppsSession!);
 
-                _addAppsView.BackRequested += () =>
+                _addAppsView.BackRequested += async () =>
                 {
-                    _dockContentAnimationController?.InvalidatePendingPageTransition();
+                    if (_dockContentAnimationController == null)
+                    {
+                        restoreMyApps();
+                        return;
+                    }
 
-                    AddAppsContent.Children.Clear();
-
-                    var myAppsModule = _contentHost.Activate("myapps");
-
-                    AddAppsContent.Children.Add(myAppsModule.View);
-
-                    AddAppsContent.Visibility = Visibility.Visible;
-                    AddAppsContent.Opacity = 1;
-                    AddAppsContent.IsHitTestVisible = true;
-
-                    TitleText.Text = string.IsNullOrWhiteSpace(_config.LauncherTitle)
-                        ? "Apps"
-                        : _config.LauncherTitle;
-
-                    _dockContentAnimationController?.MoveNavIndicator(0);
-                    MorphDockToView(DockView.MyApps);
+                    await _dockContentAnimationController
+                        .TransitionPageContentAsync(restoreMyApps);
                 };
 
+                _addAppsView.Finished += async () =>
+                {
+                    var picker = _addAppsView;
+                    if (picker == null) return;
 
-                    _addAppsView.Finished += () =>
+                    if (picker.IsCreatingNewSection)
+                        _shortcutCoordinator!.AddAppsToNewSection(
+                            picker.SelectedApps, picker.SelectedCategory);
+                    else
+                        _shortcutCoordinator!.AddApps(
+                            picker.SelectedApps, picker.SelectedCategory);
+
+                    var newlyAddedApps =
+                        _shortcutCoordinator!.GetNewlyAddedApps(picker.SelectedApps);
+
+                    _shortcutCoordinator.Save();
+
+                    if (_contentHost.Prepare("myapps") is MyAppsModule myAppsModule)
                     {
-                        var picker = _addAppsView;
-                        if (picker == null)
-                            return;
+                        myAppsModule.HighlightNewApps(newlyAddedApps);
+                        myAppsModule.Refresh();
+                    }
 
-                        if (picker.IsCreatingNewSection)
-                        {
-                            _shortcutCoordinator!.AddAppsToNewSection(
-                                picker.SelectedApps,
-                                picker.SelectedCategory);
-                        }
-                        else
-                        {
-                            _shortcutCoordinator!.AddApps(
-                                picker.SelectedApps,
-                                picker.SelectedCategory);
-                        }
+                    picker.CompleteAdding();
 
-                        // Identify only the shortcuts that were successfully added.
-                        var newlyAddedApps =
-                            _shortcutCoordinator!.GetNewlyAddedApps(picker.SelectedApps);
+                    if (_dockContentAnimationController == null)
+                    {
+                        restoreMyApps();
+                        return;
+                    }
 
-                        _shortcutCoordinator.Save();
-
-                        if (_contentHost.Prepare("myapps") is MyAppsModule myAppsModule)
-                        {
-                            myAppsModule.HighlightNewApps(newlyAddedApps);
-                            myAppsModule.Refresh();
-                        }
-
-                        picker.CompleteAdding();
-
-                        // Return to My Apps automatically.
-                        _dockContentAnimationController?.InvalidatePendingPageTransition();
-
-                        AddAppsContent.Children.Clear();
-
-                        var activeMyAppsModule = _contentHost.Activate("myapps");
-
-                        AddAppsContent.Children.Add(activeMyAppsModule.View);
-
-                        AddAppsContent.Visibility = Visibility.Visible;
-                        AddAppsContent.Opacity = 1;
-                        AddAppsContent.IsHitTestVisible = true;
-
-                        TitleText.Text = string.IsNullOrWhiteSpace(_config.LauncherTitle)
-                            ? "Apps"
-                            : _config.LauncherTitle;
-
-                        _dockContentAnimationController?.MoveNavIndicator(0);
-                        MorphDockToView(DockView.MyApps);
-                    };
+                    await _dockContentAnimationController
+                        .TransitionPageContentAsync(restoreMyApps);
+                };
             }
 
-            // Refresh destinations in case My Apps sections changed.
             _addAppsView.RefreshDestinationSections();
 
-            // Reattach the existing window.
-            AddAppsContent.Children.Clear();
-            AddAppsContent.Children.Add(_addAppsView);
+            Action showAddApps = () =>
+            {
+                _contentHost.DeactivateActive();
 
-            AddAppsContent.Visibility = Visibility.Visible;
-            AddAppsContent.Opacity = 1;
-            AddAppsContent.IsHitTestVisible = true;
+                AddAppsContent.Children.Clear();
+                AddAppsContent.Children.Add(_addAppsView);
 
-            TitleText.Text = "Add Apps";
+                AddAppsContent.Visibility = Visibility.Visible;
+                AddAppsContent.IsHitTestVisible = true;
 
-            MorphDockToView(DockView.AddApps);
+                TitleText.Text = "Add Apps";
+
+                _dockContentAnimationController?.HideNavIndicator();
+
+                MorphDockToView(DockView.AddApps);
+            };
+
+            if (wasExpanded && _dockContentAnimationController != null)
+            {
+                await _dockContentAnimationController
+                    .TransitionPageContentAsync(showAddApps);
+            }
+            else
+            {
+                // Let the dock's own opening animation handle the entrance.
+                showAddApps();
+            }
         }
     }
 }

@@ -18,6 +18,8 @@ using System.Windows.Media;
 using Forms = System.Windows.Forms;
 using SharpVectors.Converters;
 using WpfColor = System.Windows.Media.Color;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 
 
 namespace KageDock.Views
@@ -72,7 +74,8 @@ namespace KageDock.Views
         private TaskCompletionSource<bool>? _morphCompletion;
         private bool _isDockOpening;
         private DockView? _pendingMorphView;
-        private const double MaxDockWidth = 820;
+        private const double CollapsedDockWidth = 110;
+        private const double MaxDockWidth = 860;
         private double _maxDockHeight;
         private KageCoordinator? _kageCoordinator;
         private DockContentAnimationController? _dockContentAnimationController;
@@ -136,12 +139,44 @@ namespace KageDock.Views
 
             _dockContentAnimationController = new DockContentAnimationController(
                 NavIndicatorTransform,
+                NavActiveIndicator,
                 AddAppsContent,
+                ExpandedDockContent,
+                ContentSlideTransform,
                 () => IsLoaded,
                 () => _expanded);
 
-            SourceInitialized += (_, _) => SetupTrayIcon();
+            SourceInitialized += (_, _) =>
+            {
+                ExcludeFromAltTab();
+                SetupTrayIcon();
+            };
         }
+
+        private void ExcludeFromAltTab()
+        {
+            const int GWL_EXSTYLE = -20;
+            const int WS_EX_TOOLWINDOW = 0x00000080;
+            const int WS_EX_APPWINDOW = 0x00040000;
+
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+
+            int extendedStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+
+            extendedStyle |= WS_EX_TOOLWINDOW;
+            extendedStyle &= ~WS_EX_APPWINDOW;
+
+            SetWindowLong(hwnd, GWL_EXSTYLE, extendedStyle);
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd,
+            int nIndex,
+            int dwNewLong);
 
         public sealed class SpringEase : EasingFunctionBase
         {
@@ -180,20 +215,24 @@ namespace KageDock.Views
             AddAppsContent.Visibility = Visibility.Visible;
             AddAppsContent.IsHitTestVisible = true;
 
+            _currentView = DockView.MyApps;
+            _targetView = DockView.MyApps;
+
             TitleText.Text = string.IsNullOrWhiteSpace(_config.LauncherTitle)
                 ? "My Apps"
                 : _config.LauncherTitle;
 
-            DockRevealHost.Width = 100;
-            DockRevealHost.Height = 30;
+            DockRevealHost.Width = CollapsedDockWidth;
+            DockRevealHost.Height = SilhouetteCollapsedHeight;
             DockRevealHost.HorizontalAlignment =
                 System.Windows.HorizontalAlignment.Center;
 
             DockRevealHost.VerticalAlignment =
                 System.Windows.VerticalAlignment.Top;
-            DockRevealHost.Margin = new Thickness(0);
+            InitializeSilhouette();
             DockRevealHost.ClipToBounds = true;
-            DockRevealHost.Clip = new RectangleGeometry(new Rect(0, 0, 100, 30));
+            DockRevealHost.Clip = new RectangleGeometry(
+                new Rect(0, 0, CollapsedDockWidth, SilhouetteCollapsedHeight));
 
             DockPanel.Background = System.Windows.Media.Brushes.Transparent;
             DockPanel.ClipToBounds = true;
@@ -301,7 +340,8 @@ namespace KageDock.Views
                 var (activeWidth, activeHeight) =
                     GetDockViewSize(activeView);
 
-                ApplyDockViewSize(activeWidth, activeHeight);
+                ApplyDockContentSize(activeWidth, activeHeight);
+                ApplyDockShellSize(activeWidth, activeHeight);
             }
 
             if (_contentHost.ActiveModule is MyAppsModule myAppsModule)
@@ -313,7 +353,7 @@ namespace KageDock.Views
             var screen = ScreenService.GetScreen(_config.TargetMonitor);
             var bounds = screen.Bounds;
 
-            Width = 860;
+            Width = 900;
             Height = (bounds.Height / 2.0) + 70;
 
             Left = bounds.Left + (bounds.Width - Width) / 2.0;

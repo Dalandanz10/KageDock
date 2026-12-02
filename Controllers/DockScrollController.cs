@@ -12,7 +12,9 @@ namespace KageDock.Controllers
         private TaskCompletionSource<bool>? _scrollToTopCompletion;
         private double _targetScroll;
         private bool _scrollRenderingAttached;
-        private DateTime _lastScrollFrame = DateTime.MinValue;
+        private const double NominalFrameSeconds = 1.0 / 60.0;
+        private const double MaxFrameSeconds = 0.05;
+        private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
         private bool _disposed;
 
         public DockScrollController(ScrollViewer scrollViewer)
@@ -102,44 +104,50 @@ namespace KageDock.Controllers
                 return;
             }
 
-            var now = DateTime.UtcNow;
+            TimeSpan renderingTime = ((RenderingEventArgs)e).RenderingTime;
 
-            if (_lastScrollFrame != DateTime.MinValue)
+            double elapsed;
+
+            if (_lastRenderingTime == TimeSpan.MinValue)
             {
-                double elapsed = (now - _lastScrollFrame).TotalSeconds;
-
-                // Ignore unusually large frame gaps.
-                if (elapsed > 0.05)
-                {
-                    _lastScrollFrame = now;
+                // First frame of a scroll burst: move immediately.
+                elapsed = NominalFrameSeconds;
+            }
+            else
+            {
+                // Ignore duplicate or out-of-order rendering timestamps.
+                if (renderingTime <= _lastRenderingTime)
                     return;
-                }
 
-                double maxOffset = Math.Max(
-                    0,
-                    _scrollViewer.ExtentHeight - _scrollViewer.ViewportHeight);
-
-                // Keep the target within the current scroll range.
-                _targetScroll = Math.Clamp(_targetScroll, 0, maxOffset);
-
-                double current = _scrollViewer.VerticalOffset;
-                double difference = _targetScroll - current;
-
-                if (Math.Abs(difference) < 0.5)
-                {
-                    _scrollViewer.ScrollToVerticalOffset(_targetScroll);
-                    StopSmoothScroll(true);
-                    return;
-                }
-
-                // Frame-rate-independent smoothing.
-                double blend = 1.0 - Math.Exp(-14.0 * elapsed);
-
-                _scrollViewer.ScrollToVerticalOffset(
-                    current + difference * blend);
+                // Clamp long gaps to prevent a large jump after a hitch.
+                elapsed = Math.Min(
+                    (renderingTime - _lastRenderingTime).TotalSeconds,
+                    MaxFrameSeconds);
             }
 
-            _lastScrollFrame = now;
+            _lastRenderingTime = renderingTime;
+
+            double maxOffset = Math.Max(
+                0,
+                _scrollViewer.ExtentHeight - _scrollViewer.ViewportHeight);
+
+            _targetScroll = Math.Clamp(_targetScroll, 0, maxOffset);
+
+            double current = _scrollViewer.VerticalOffset;
+            double difference = _targetScroll - current;
+
+            if (Math.Abs(difference) < 0.5)
+            {
+                _scrollViewer.ScrollToVerticalOffset(_targetScroll);
+                StopSmoothScroll(true);
+                return;
+            }
+
+            // Frame-rate-independent smoothing.
+            double blend = 1.0 - Math.Exp(-14.0 * elapsed);
+
+            _scrollViewer.ScrollToVerticalOffset(
+                current + difference * blend);
         }
 
         private void StopSmoothScroll(bool completed = false)
@@ -150,7 +158,7 @@ namespace KageDock.Controllers
                 _scrollRenderingAttached = false;
             }
 
-            _lastScrollFrame = DateTime.MinValue;
+            _lastRenderingTime = TimeSpan.MinValue;
 
             _scrollToTopCompletion?.TrySetResult(completed);
             _scrollToTopCompletion = null;
