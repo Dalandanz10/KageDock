@@ -59,8 +59,23 @@ namespace KageDock.Views
                 var openingView = _pendingMorphView ?? _currentView ?? DockView.MyApps;
                 var openSize = GetDockViewSize(openingView);
 
+                // Preserve the currently displayed header width and stop any
+                // previous header animation before starting a new reveal/collapse.
+                double currentHeaderWidth = DockHeaderLayer.ActualWidth > 0
+                    ? DockHeaderLayer.ActualWidth
+                    : DockHeaderLayer.Width;
+
+                DockHeaderLayer.BeginAnimation(FrameworkElement.WidthProperty, null);
+                DockHeaderLayer.Width = currentHeaderWidth;
+
                 if (opening)
+                {
                     ApplyDockContentSize(openSize.Width, openSize.Height);
+
+                    // Start the header at the selected view's correct body width.
+                    DockHeaderLayer.Width =
+                        openSize.Width - (SilhouetteExpandedShoulder * 2);
+                }
 
                 double fullWidth = opening ? openSize.Width : MaxDockWidth;
                 double fullHeight = opening ? openSize.Height : _maxDockHeight;
@@ -68,21 +83,19 @@ namespace KageDock.Views
                 if (fullWidth <= CollapsedDockWidth || fullHeight <= collapsedHeight)
                     return;
 
+                // Preserve the currently displayed overshoot when an animation
+                // is interrupted. Do not clamp back to nominal dimensions.
                 double startWidth = Math.Clamp(
                     DockRevealHost.ActualWidth > 0 ? DockRevealHost.ActualWidth : DockRevealHost.Width,
-                    CollapsedDockWidth, fullWidth);
+                    CollapsedDockWidth, MaxDockWidth * 1.035);
 
                 double startHeight = Math.Clamp(
                     DockRevealHost.ActualHeight > 0 ? DockRevealHost.ActualHeight : DockRevealHost.Height,
-                    collapsedHeight, fullHeight);
+                    collapsedHeight, _maxDockHeight * 1.025);
 
                 var oldClip = DockRevealHost.Clip as RectangleGeometry;
 
-                Rect startRect = oldClip?.Rect ?? new Rect(0, 0, startWidth, startHeight);
-                startRect = new Rect(
-                    0, 0,
-                    Math.Clamp(startRect.Width, CollapsedDockWidth, fullWidth),
-                    Math.Clamp(startRect.Height, collapsedHeight, fullHeight));
+                Rect startRect = new Rect(0, 0, startWidth, startHeight);
 
                 DockRevealHost.BeginAnimation(FrameworkElement.WidthProperty, null);
                 DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, null);
@@ -138,7 +151,6 @@ namespace KageDock.Views
 
                 AnimationTimeline widthAnimation;
                 AnimationTimeline heightAnimation;
-                AnimationTimeline clipAnimation;
 
                 if (opening)
                 {
@@ -147,9 +159,9 @@ namespace KageDock.Views
                         EasingMode = EasingMode.EaseOut
                     };
 
-                    var settleEase = new CubicEase
+                    var settleEase = new SineEase
                     {
-                        EasingMode = EasingMode.EaseOut
+                        EasingMode = EasingMode.EaseInOut
                     };
 
                     double overshootWidth = Math.Min(targetWidth * 1.035, fullWidth * 1.035);
@@ -210,7 +222,6 @@ namespace KageDock.Views
 
                     widthAnimation = widthFrames;
                     heightAnimation = heightFrames;
-                    clipAnimation = clipFrames;
                 }
                 else
                 {
@@ -227,15 +238,6 @@ namespace KageDock.Views
                     {
                         From = startHeight,
                         To = targetHeight,
-                        Duration = duration,
-                        EasingFunction = easing,
-                        FillBehavior = FillBehavior.Stop
-                    };
-
-                    clipAnimation = new RectAnimation
-                    {
-                        From = startRect,
-                        To = new Rect(0, 0, targetWidth, targetHeight),
                         Duration = duration,
                         EasingFunction = easing,
                         FillBehavior = FillBehavior.Stop
@@ -318,7 +320,11 @@ namespace KageDock.Views
                     }
                 };
 
-
+                if (opening)
+                {
+                    // Finish pending layout before the opening animation starts.
+                    UpdateLayout();
+                }
                 DockRevealHost.BeginAnimation(
                     FrameworkElement.WidthProperty, widthAnimation);
 
@@ -393,7 +399,7 @@ namespace KageDock.Views
                 if (_activeChildWindow != null && _activeChildWindow.IsVisible)
                     return;
 
-                if (_myAppsDragActive || _myAppsDragActive || _contextMenuOpen)
+                if (_myAppsDragActive || _contextMenuOpen)
                     return;
 
                 if (Mouse.LeftButton == MouseButtonState.Pressed)
@@ -445,14 +451,14 @@ namespace KageDock.Views
             object sender,
             MouseButtonEventArgs e)
         {
-            if (!_expanded || _myAppsDragActive || _myAppsDragActive || _contextMenuOpen)
+            if (!_expanded || _myAppsDragActive || _contextMenuOpen)
                 return;
 
             Dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
                 new Action(() =>
                 {
-                    if (!_expanded || _myAppsDragActive || _myAppsDragActive || _contextMenuOpen)
+                    if (!_expanded || _myAppsDragActive || _contextMenuOpen)
                         return;
 
                     if (_activeChildWindow != null && _activeChildWindow.IsVisible)
@@ -488,6 +494,15 @@ namespace KageDock.Views
             if (targetWidth <= 0 || targetHeight <= 0)
                 return;
 
+            // Capture the header's currently displayed width before
+            // cancelling its previous animation.
+            double startHeaderWidth = DockHeaderLayer.ActualWidth > 0
+                ? DockHeaderLayer.ActualWidth
+                : DockHeaderLayer.Width;
+
+            double targetHeaderWidth =
+                targetWidth - (SilhouetteExpandedShoulder * 2);
+
             ApplyDockContentSize(targetWidth, targetHeight);
 
             // Ensure the active morph has a completion task.
@@ -509,8 +524,8 @@ namespace KageDock.Views
                 ? DockRevealHost.ActualHeight
                 : DockRevealHost.Height;
 
-            startWidth = Math.Clamp(startWidth, 1, MaxDockWidth);
-            startHeight = Math.Clamp(startHeight, 1, _maxDockHeight);
+            startWidth = Math.Clamp(startWidth, 1, MaxDockWidth * 1.035);
+            startHeight = Math.Clamp(startHeight, 1, _maxDockHeight * 1.025);
 
             var clip = DockRevealHost.Clip as RectangleGeometry
                 ?? new RectangleGeometry(
@@ -522,12 +537,16 @@ namespace KageDock.Views
             DockRevealHost.BeginAnimation(FrameworkElement.HeightProperty, null);
             clip.BeginAnimation(RectangleGeometry.RectProperty, null);
 
+            // Restart the header from its actual displayed width.
+            DockHeaderLayer.BeginAnimation(FrameworkElement.WidthProperty, null);
+            DockHeaderLayer.Width = startHeaderWidth;
+
             ApplyDockShellSize(startWidth, startHeight);
 
             var duration = TimeSpan.FromMilliseconds(340);
-            var settleEase = new CubicEase
+            var settleEase = new SineEase
             {
-                EasingMode = EasingMode.EaseOut
+                EasingMode = EasingMode.EaseInOut
             };
 
             double overshootWidth = Math.Clamp(
@@ -557,6 +576,34 @@ namespace KageDock.Views
             widthFrames.KeyFrames.Add(
                 new EasingDoubleKeyFrame(
                     targetWidth,
+                    KeyTime.FromPercent(1.0),
+                    settleEase));
+
+            // Header follows the exact same shell width progression.
+            // The shoulder offset keeps its width aligned with the dock body.
+            double startHeaderOvershoot = overshootWidth -
+                (SilhouetteExpandedShoulder * 2);
+
+            var headerWidthFrames = new DoubleAnimationUsingKeyFrames
+            {
+                Duration = duration,
+                FillBehavior = FillBehavior.Stop
+            };
+
+            headerWidthFrames.KeyFrames.Add(
+                new EasingDoubleKeyFrame(
+                    startHeaderWidth,
+                    KeyTime.FromPercent(0)));
+
+            headerWidthFrames.KeyFrames.Add(
+                new EasingDoubleKeyFrame(
+                    startHeaderOvershoot,
+                    KeyTime.FromPercent(0.72),
+                    settleEase));
+
+            headerWidthFrames.KeyFrames.Add(
+                new EasingDoubleKeyFrame(
+                    targetHeaderWidth,
                     KeyTime.FromPercent(1.0),
                     settleEase));
 
@@ -607,12 +654,15 @@ namespace KageDock.Views
 
             widthFrames.Completed += (_, _) =>
             {
-                System.Diagnostics.Debug.WriteLine(
-    $"[Morph] Completed: {view}");
+
                 if (animationVersion != _dockAnimationVersion ||
                     !_expanded ||
                     _targetView != view)
                     return;
+
+                // Commit the final header width after the synchronized animation.
+                DockHeaderLayer.BeginAnimation(FrameworkElement.WidthProperty, null);
+                DockHeaderLayer.Width = targetHeaderWidth;
 
                 DockRevealHost.BeginAnimation(
                     FrameworkElement.WidthProperty, null);
@@ -651,11 +701,7 @@ namespace KageDock.Views
                             ScheduleCollapse();
                     }));
             };
-            System.Diagnostics.Debug.WriteLine(
-                $"[Morph] View: {view} | " +
-                $"Start: {startWidth:F1}x{startHeight:F1} | " +
-                $"Target: {targetWidth:F1}x{targetHeight:F1}");
-                        DockRevealHost.BeginAnimation(
+            DockRevealHost.BeginAnimation(
                 FrameworkElement.WidthProperty, widthFrames);
 
             DockRevealHost.BeginAnimation(
@@ -663,6 +709,10 @@ namespace KageDock.Views
 
             clip.BeginAnimation(
                 RectangleGeometry.RectProperty, clipFrames);
+
+            // Animate the independent header alongside the shell.
+            DockHeaderLayer.BeginAnimation(
+                FrameworkElement.WidthProperty, headerWidthFrames);
         }
 
         private void ApplyDockContentSize(double outerWidth, double outerHeight)

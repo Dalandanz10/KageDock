@@ -82,6 +82,7 @@ namespace KageDock.Views
         private FullscreenDetectionService? _fullscreenDetectionService;
         private KageVisibilityController? _kageVisibilityController;
         private readonly SpotifyMediaSessionService _spotifyMediaSessionService;
+        private bool _allowApplicationClose;
         private DockView? _currentView;
         private DockView? _targetView;
         private enum DockView
@@ -145,6 +146,8 @@ namespace KageDock.Views
                 ContentSlideTransform,
                 () => IsLoaded,
                 () => _expanded);
+
+                System.Windows.Application.Current.SessionEnding += OnApplicationSessionEnding;
 
             SourceInitialized += (_, _) =>
             {
@@ -377,7 +380,7 @@ namespace KageDock.Views
             _trayMenu.Items.Add("Open KageDock", null, (_, _) => Dispatcher.Invoke(ExpandDock));
             _trayMenu.Items.Add("Settings", null, (_, _) => Dispatcher.Invoke(OpenSettings));
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
-            _trayMenu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(Close));
+            _trayMenu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApplication));
 
             var iconPath = Path.Combine(
                 AppContext.BaseDirectory,
@@ -493,9 +496,27 @@ namespace KageDock.Views
         {
             OpenSettings();
         }
+        private void ExitApplication()
+        {
+            _allowApplicationClose = true;
+            System.Windows.Application.Current.Shutdown();
+        }
+        private void OnApplicationSessionEnding(
+            object? sender,
+            SessionEndingCancelEventArgs e)
+        {
+            _allowApplicationClose = true;
+        }
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            base.OnClosing(e);
 
+            if (!_allowApplicationClose)
+                e.Cancel = true;
+        }
         protected override void OnClosed(EventArgs e)
         {
+            System.Windows.Application.Current.SessionEnding -= OnApplicationSessionEnding;
             try
             {
                 _contentHost.Dispose();

@@ -1,6 +1,7 @@
 
 using System;
 using System.Windows;
+using System.Windows.Threading;
 using System.Windows.Media;
 
 namespace KageDock.Views
@@ -23,6 +24,7 @@ namespace KageDock.Views
         private double _silhouetteWidth = -1;
         private double _silhouetteHeight = -1;
         private double _silhouetteOffsetX = -1;
+        private bool _silhouetteUpdatePending;
 
         private void InitializeSilhouette()
         {
@@ -42,10 +44,6 @@ namespace KageDock.Views
                 : DockRevealHost.Height;
 
             UpdateSilhouette(hostWidth, hostHeight);
-
-        #if DEBUG
-            AttachHoverDiagnostics();
-        #endif
         }
 
         // Event-driven: runs only when the host's size actually changes.
@@ -53,22 +51,39 @@ namespace KageDock.Views
             object sender,
             SizeChangedEventArgs e)
         {
-            UpdateSilhouette(e.NewSize.Width, e.NewSize.Height);
+            QueueSilhouetteUpdate();
         }
 
         private void RootDockGrid_SizeChanged(
             object sender,
             SizeChangedEventArgs e)
         {
-            double hostWidth = DockRevealHost.ActualWidth > 0
-                ? DockRevealHost.ActualWidth
-                : DockRevealHost.Width;
+            QueueSilhouetteUpdate();
+        }
 
-            double hostHeight = DockRevealHost.ActualHeight > 0
-                ? DockRevealHost.ActualHeight
-                : DockRevealHost.Height;
+        private void QueueSilhouetteUpdate()
+        {
+            if (_silhouetteUpdatePending)
+                return;
 
-            UpdateSilhouette(hostWidth, hostHeight);
+            _silhouetteUpdatePending = true;
+
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Render,
+                new Action(() =>
+                {
+                    _silhouetteUpdatePending = false;
+
+                    double hostWidth = DockRevealHost.ActualWidth > 0
+                        ? DockRevealHost.ActualWidth
+                        : DockRevealHost.Width;
+
+                    double hostHeight = DockRevealHost.ActualHeight > 0
+                        ? DockRevealHost.ActualHeight
+                        : DockRevealHost.Height;
+
+                    UpdateSilhouette(hostWidth, hostHeight);
+                }));
         }
 
         private void UpdateSilhouette(double width, double height)
@@ -250,29 +265,5 @@ namespace KageDock.Views
             geometry.Freeze();
             return geometry;
         }
-
-#if DEBUG
-        // Temporary: logs hover transitions so DockContentLayer hit testing can
-        // be verified without touching the existing handlers.
-        private void AttachHoverDiagnostics()
-        {
-            DockPanel.MouseEnter += (_, _) =>
-                System.Diagnostics.Debug.WriteLine(
-                    $"[Hover] DockPanel ENTER {DateTime.Now:HH:mm:ss.fff}");
-
-            DockPanel.MouseLeave += (_, _) =>
-                System.Diagnostics.Debug.WriteLine(
-                    $"[Hover] DockPanel LEAVE {DateTime.Now:HH:mm:ss.fff} " +
-                    $"(trigger over: {TopHoverTrigger.IsMouseOver})");
-
-            TopHoverTrigger.MouseEnter += (_, _) =>
-                System.Diagnostics.Debug.WriteLine(
-                    $"[Hover] Trigger ENTER {DateTime.Now:HH:mm:ss.fff}");
-
-            TopHoverTrigger.MouseLeave += (_, _) =>
-                System.Diagnostics.Debug.WriteLine(
-                    $"[Hover] Trigger LEAVE {DateTime.Now:HH:mm:ss.fff}");
-        }
-#endif
     }
 }

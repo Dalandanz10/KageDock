@@ -23,18 +23,6 @@
                     BorderThickness="0"
                     CornerRadius="8"/>
 
-            <!-- Very subtle top reflection -->
-            <Border Margin="1"
-                    CornerRadius="7"
-                    IsHitTestVisible="False">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#1EFFFFFF" Offset="0"/>
-                        <GradientStop Color="#00FFFFFF" Offset="0.55"/>
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-
             <!-- Left margin is larger because 6 px of the bubble sit under the strip. -->
             <TextBlock x:Name="MessageText"
                         Margin="10,4,10,4"

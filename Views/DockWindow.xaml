@@ -321,27 +321,25 @@
 
                     <Grid ClipToBounds="False">
 
-                        <!-- Expanded launcher content -->
-                        <Grid x:Name="ExpandedDockContent"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Top"
-                                Visibility="Collapsed"
-                                IsHitTestVisible="False"
-                                RenderTransformOrigin="0.5,0.5">
+                        <!-- Independent dock header -->
+                        <Grid x:Name="DockHeaderLayer"
+                            Width="820"
+                            Height="56"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Visibility="{Binding Visibility, ElementName=ExpandedDockContent}"
+                            IsHitTestVisible="True"
+                            Panel.ZIndex="1"
+                            RenderTransformOrigin="0.5,0">
 
                             <Grid.RenderTransform>
-                                <TranslateTransform x:Name="ContentSlideTransform"
+                                <TranslateTransform x:Name="HeaderSlideTransform"
                                                     X="0"
                                                     Y="0"/>
                             </Grid.RenderTransform>
 
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-
                             <!-- Header -->
-                            <Grid Grid.Row="0"
+                            <Grid
                                 Margin="18,10,12,8">
 
                                 <Grid.ColumnDefinitions>
@@ -481,11 +479,33 @@
                             </Grid>
 
                             <!-- Header divider -->
-                            <Border Grid.Row="0"
+                            <Border
                                     Height="1"
                                     Background="#26FFFFFF"
                                     VerticalAlignment="Bottom"
                                     Margin="40,0"/>
+
+
+                        </Grid>
+
+                        <!-- Expanded launcher content -->
+                        <Grid x:Name="ExpandedDockContent"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Top"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False"
+                                RenderTransformOrigin="0.5,0.5">
+
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="ContentSlideTransform"
+                                                    X="0"
+                                                    Y="0"/>
+                            </Grid.RenderTransform>
+
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="56"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
                             <!-- Main content host -->
                             <Grid x:Name="ContentHost"
